@@ -85,7 +85,9 @@ async function createBrowser(onClosed) {
     fs.rmSync(connectionFile);
     const origin = "http://127.0.0.1:" + connection.port;
     context = await chromium.launchPersistentContext(lessonProfile, {
-      channel: "chrome", headless: false, viewport: null, acceptDownloads: true
+      channel: "chrome", headless: false, viewport: null, acceptDownloads: true, chromiumSandbox: true,
+      ignoreDefaultArgs: ["--disable-popup-blocking", "--disable-ipc-flooding-protection",
+        "--enable-unsafe-swiftshader", "--unsafely-disable-devtools-self-xss-warnings"]
     });
     const lesson = context.pages()[0] || await context.newPage();
     const handle = crypto.randomUUID();
@@ -95,31 +97,42 @@ async function createBrowser(onClosed) {
       }
     }, {handle, origin});
     const recorder = await context.newPage();
+    const recorderUrl = origin + "/recorder.html?control=1&handle=" + handle;
     await recorder.exposeBinding("lessonRecordingContext", async ({frame}) => {
-      if (frame !== recorder.mainFrame() || !recorder.url().startsWith(origin + "/recorder.html?")) return null;
+      if (frame !== recorder.mainFrame() || frame.url() !== recorderUrl) return null;
       const {course, section, lesson: title, lessonKey, hasPlayer, ended} = await sampleLesson(lesson, origin);
       return title ? {course, section, lesson: title, lessonKey, hasPlayer, ended} : null;
     });
     // Preserve a manual recovery download if the local upload fails.
     recorder.on("download", async download => {
+      const url = URL.canParse(download.url()) ? new URL(download.url()) : null;
+      if (url?.protocol !== "blob:" || url.origin !== origin || recorder.url() !== recorderUrl) {
+        await download.cancel().catch(() => {});
+        return;
+      }
+      const root = await recorderDocument(recorder, recorderUrl).catch(() => null);
+      if (!root) {
+        await download.cancel().catch(() => {});
+        return;
+      }
       try {
         const folder = path.join(os.homedir(), "Downloads", "AI Tab Recorder");
         await fs.promises.mkdir(folder, {recursive: true});
         const file = path.join(folder, "Recovered lesson " + crypto.randomUUID() + ".webm");
         await download.saveAs(file);
-        await recorder.evaluate(file => {
-          document.getElementById("status").textContent = "Audio saved to " + file;
+        await root.evaluate((root, file) => {
+          root.querySelector("#status").textContent = "Audio saved to " + file;
         }, file);
       } catch (error) {
-        await recorder.evaluate(message => {
-          document.getElementById("status").textContent = "Could not save audio. " + message;
+        await root.evaluate((root, message) => {
+          root.querySelector("#status").textContent = "Could not save audio. " + message;
         }, error.message).catch(() => {});
-      }
+      } finally { await root.dispose().catch(() => {}); }
     });
-    await recorder.goto(origin + "/recorder.html?control=1&handle=" + handle + "#key=" + connection.token);
+    await recorder.goto(recorderUrl + "#key=" + connection.token);
     await recorder.waitForFunction(() => typeof window.lessonControl?.status === "function");
     context.once("close", () => { backend.stdin.end(); onClosed(); });
-    return {context, lesson, recorder, origin};
+    return {context, lesson, recorder, recorderUrl, origin};
   } catch (error) {
     if (context) await context.close().catch(() => {});
     backend.stdin.end();
@@ -132,7 +145,24 @@ async function createBrowser(onClosed) {
   }
 }
 
-const current = recorder => recorder.evaluate(() => window.lessonControl.status());
+// Pin controls to this document. A navigation invalidates its handles instead of
+// silently resolving a selector or a status message in the next website.
+async function recorderDocument(recorder, expectedUrl) {
+  if (!recorder.isClosed() && recorder.url() === expectedUrl) {
+    const handle = await recorder.evaluateHandle(url => location.href === url ? document.documentElement : null, expectedUrl);
+    if (handle.asElement()) return handle.asElement();
+    await handle.dispose();
+  }
+  throw new Error("The recorder page changed. Run close, then open to start a new session.");
+}
+
+const current = root => root.evaluate(element => element.ownerDocument.defaultView.lessonControl.status());
+
+async function clickRecorder(root, selector) {
+  const button = await root.$(selector);
+  if (!button) throw new Error("The recorder control is unavailable.");
+  try { await button.click(); } finally { await button.dispose(); }
+}
 
 const commandArity = {open: 1, website: 0, go: 1, click: 1, inspect: 0, play: 0, pause: 0, player: 0,
   start: 0, stop: 0, close: 0, status: 0, sample: 0};
@@ -165,6 +195,7 @@ async function serve() {
       clearTimeout(handshake);
       socket.removeAllListeners("data");
       let ownsLock = false;
+      let root;
       try {
         let request;
         try { request = JSON.parse(message.trim()); }
@@ -183,15 +214,18 @@ async function serve() {
         const firstOpen = !browser && opensBrowser;
         if (firstOpen) browser = await createBrowser(() => server.close());
         if (!browser) throw new Error("Open the lesson browser first.");
-        const {recorder, lesson, context, origin} = browser;
+        const {recorder, lesson, context, recorderUrl, origin} = browser;
         if (command !== "close" && (recorder.isClosed() || lesson.isClosed())) {
           throw new Error("One of the dedicated tabs was closed. Run close, then open to start a new session.");
+        }
+        if (command !== "close" || (!recorder.isClosed() && recorder.url() === recorderUrl)) {
+          root = await recorderDocument(recorder, recorderUrl);
         }
         let result;
         switch (command) {
           case "open":
           case "website": {
-            const state = await current(recorder);
+            const state = await current(root);
             const empty = ["about:blank", "chrome://newtab/", "chrome://new-tab-page/"].includes(lesson.url());
             if (args.length) await actOnPage(lesson, "go", args);
             else if ((empty || command === "website") && !state.recording && !state.busy) {
@@ -202,7 +236,7 @@ async function serve() {
             break;
           }
           case "status": {
-            const state = await current(recorder);
+            const state = await current(root);
             const url = lesson.url();
             result = {...state, url: displayUrl(url),
               canChooseWebsite: !working && !state.recording && !state.busy && isWebsite(url) && new URL(url).origin !== origin};
@@ -210,35 +244,35 @@ async function serve() {
           }
           case "sample": result = await sampleLesson(lesson, origin); break;
           case "start": {
-            let state = await current(recorder);
+            let state = await current(root);
             if (state.recording || state.busy) throw new Error("Recorder is busy. Check status.");
             if (!state.connected) {
               await recorder.bringToFront();
-              await recorder.locator("#connect").click();
-              await recorder.waitForFunction(() => !window.lessonControl.status().busy, null, {timeout: 120000});
-              state = await current(recorder);
+              await clickRecorder(root, "#connect");
+              await recorder.waitForFunction(element => !element.ownerDocument.defaultView.lessonControl.status().busy, root, {timeout: 120000});
+              state = await current(root);
               if (!state.connected) throw new Error(state.error || state.status);
             }
-            await recorder.locator("#record").click();
-            state = await current(recorder);
+            await clickRecorder(root, "#record");
+            state = await current(root);
             if (!state.recording) throw new Error(state.error || state.status);
             await lesson.bringToFront();
             result = state;
             break;
           }
           case "stop": {
-            if (!(await current(recorder)).recording) throw new Error("There is no active recording. Check status for saved paths.");
-            await recorder.locator("#stop").click();
-            await recorder.waitForFunction(() => {
-              const s = window.lessonControl.status();
+            if (!(await current(root)).recording) throw new Error("There is no active recording. Check status for saved paths.");
+            await clickRecorder(root, "#stop");
+            await recorder.waitForFunction(element => {
+              const s = element.ownerDocument.defaultView.lessonControl.status();
               return !s.busy && !s.recording;
-            }, null, {timeout: 0});
-            result = await current(recorder);
+            }, root, {timeout: 0});
+            result = await current(root);
             if (result.error) throw new Error(result.error + (result.audioPath ? " Audio: " + result.audioPath : ""));
             break;
           }
           case "close": {
-            const state = recorder.isClosed() ? {} : await current(recorder);
+            const state = root ? await current(root) : {};
             if (state.busy || state.recording) throw new Error("Finish the active recording and wait for the transcript before closing.");
             await context.close();
             result = {status: "Browser closed."};
@@ -253,6 +287,7 @@ async function serve() {
         if (!browser && ownsLock) server.close();
       } finally {
         if (ownsLock) working = false;
+        if (root) await root.dispose().catch(() => {});
       }
     });
   });
