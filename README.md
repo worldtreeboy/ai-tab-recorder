@@ -1,6 +1,6 @@
 # AI Tab Recorder
 
-Tell your assistant **“Start recording this tab”** and, when you're done, **“Stop and give me the transcript.”** You enter the website, Chrome shares the tab you select, and the recorder saves its audio and transcribes speech on your Windows PC. Your assistant can also follow links, control playback on supported players, and check whether capture is running.
+Record a browser tab's audio and turn it into text on your Windows PC. You choose the website and approve tab sharing in Chrome. Use the recorder's buttons for a single recording, or ask an AI assistant to manage several videos from one instruction. Whisper handles transcription locally in either mode.
 
 **Double-click `Choose AI.cmd` to start.** Pick your assistant or press **M** to record manually. The launcher sets up the recorder on first use.
 
@@ -18,7 +18,7 @@ Tell your assistant **“Start recording this tab”** and, when you're done, **
 
 ## Make your first recording
 
-1. On GitHub, select **Code → Download ZIP**, extract it, and double-click **`Choose AI.cmd`**. The first run installs the dependencies and can take a few minutes.
+1. Download **AI-Tab-Recorder-Windows.zip** from the [latest GitHub release](../../releases/latest). Right-click it, choose **Extract All**, open the extracted project folder, and double-click **`Choose AI.cmd`**. The first run installs the recorder dependencies and can take a few minutes.
 2. Pick your assistant. In the dedicated Chrome tab, type a website address or paste a full link, such as a YouTube video or playlist. A bare domain or domain and path opens with HTTPS. If the recorder already has an idle website open, press **K** to keep it or **N** to enter a new address.
 3. Ask the assistant **“Start recording this tab.”** When Chrome prompts you, select the website tab, enable **Share tab audio**, and click **Share**. Wait for the recorder to confirm it is recording, then play the audio.
 4. Ask **“Stop recording and show me the text file.”** Keep the recorder open while it transcribes. Open the saved `.txt` file in Notepad or any text editor. The matching `.webm` file contains the audio.
@@ -39,7 +39,15 @@ Install the client you plan to use so its command works in a Windows terminal. S
 
 Try **“Check whether you're recording”**, **“Pause the video”**, or **“Which section is playing?”** The browser controller checks visible titles and accessible media elements. Sites with custom players, protected media, or no visible section titles may offer fewer controls. Play the media yourself if the site requires a user gesture. Chrome captures the audio at the speed you hear it.
 
-**Recording a YouTube playlist?** Start recording once in AI mode and leave the playlist playing in the shared tab. When playback advances to another video, the recorder can detect the new video and save a separate file with its title. Detection is sampled, so the cut can fall a little after the transition. Manual mode saves one recording from **Record** to **Stop**.
+## Record several videos with one instruction
+
+Open the first video in the dedicated tab and give the assistant a stopping point.
+
+> Record this video and the next two. When each one ends, let autoplay advance. If it stays on the finished video, click Next. Stop after the third video and tell me where the transcripts are.
+
+Keep the assistant running. It can start capture, check playback, click a uniquely labeled **Next** link or button on a supported site, and issue **Stop** at your requested endpoint. Chrome asks you to choose the tab and share its audio on the first capture.
+
+In AI mode, the recorder starts a new file when it detects a different video in the shared tab, including when a YouTube playlist autoplays. It checks periodically, so a cut can fall shortly after the transition. If the player exposes too little information to distinguish videos, use **Stop** and **Record** between them. Manual mode saves one file from **Record** to **Stop**.
 
 ## Where your files go
 
@@ -64,7 +72,7 @@ node .\lesson.cjs close
 - **Sign-in is blocked in the controlled browser.** With recording stopped, run `node .\lesson.cjs signin "https://example.org"` with your site's address. Sign in yourself, close the dedicated sign-in window, then run `node .\lesson.cjs open "https://example.org"` with the same address. You can also use manual recording from your regular signed-in Chrome.
 - **The file is silent.** Share a browser **tab**, enable **Share tab audio**, and check that the recorder's level meter moves while the page is playing.
 - **Chrome asks you to select the dedicated tab again on an HTTP site.** Try the site's HTTPS address. Manual mode also lets you select the tab directly.
-- **Audio saved, transcription failed.** Keep the audio file. After checking the error, click **Transcribe a WebM file** to retry, or run the command below with the path to your saved file. The local upload accepts up to two hours of decoded audio and 1 GiB per file.
+- **Audio saved, transcription failed.** The local server accepts WebM uploads up to 1 GiB. Transcription of an uploaded file supports up to two hours of decoded audio. If transcription fails after the server saves the audio, the WebM stays in your output folder. You can retry with **Transcribe a WebM file** or run the command below on the saved file.
 
 ```powershell
 & "$env:LOCALAPPDATA\AI Tab Recorder\venv\Scripts\python.exe" .\transcribe.py "PATH_TO_YOUR_RECORDING.webm"
