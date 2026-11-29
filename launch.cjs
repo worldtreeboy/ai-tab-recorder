@@ -114,8 +114,15 @@ function main() {
     args = Object.entries(config).flatMap(([key, value]) =>
       ["-c", "mcp_servers.lesson_recorder." + key + "=" + JSON.stringify(value)]);
   }
-  controller("open");
-  console.log("Enter the website in the lesson tab. Ask your assistant to start recording when ready.");
+  const check = spawnSync(node.file, [path.join(__dirname, "lesson.cjs"), "status"], {encoding: "utf8"});
+  if (check.error) throw check.error;
+  const existing = check.status === 0 ? JSON.parse(check.stdout) : null;
+  let action = "open";
+  if (existing?.canChooseWebsite) {
+    if (choice("KN", ["Keep the current website", "Enter a new website address"]) === 1) action = "website";
+  }
+  controller(action);
+  console.log("Use the dedicated tab for your website. Ask your assistant to start recording when ready.");
   run(client, args);
 }
 

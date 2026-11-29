@@ -19,6 +19,7 @@ const progressDir = path.join(home, "Course progress");
 const help = `Control the dedicated lesson browser from Codex, Kimi, Claude, Grok or GLM.
   signin [url]   Switch the idle lesson browser to regular Chrome for manual sign-in
   open [url]     Choose a website or return to the current lesson
+  website        Show the website address field when the recorder is idle
   go <url>       Navigate the lesson tab
   inspect        List visible headings, links and buttons
   click <label>  Click a named link or button in the lesson
@@ -133,7 +134,7 @@ async function createBrowser(onClosed) {
 
 const current = recorder => recorder.evaluate(() => window.lessonControl.status());
 
-const commandArity = {open: 1, go: 1, click: 1, inspect: 0, play: 0, pause: 0, player: 0,
+const commandArity = {open: 1, website: 0, go: 1, click: 1, inspect: 0, play: 0, pause: 0, player: 0,
   start: 0, stop: 0, close: 0, status: 0, sample: 0};
 
 function validateCommand(command, args) {
@@ -170,15 +171,16 @@ async function serve() {
         catch { throw new Error("Invalid recorder request."); }
         const {command, args} = request;
         validateCommand(command, args);
+        const opensBrowser = command === "open" || command === "website";
         if (command !== "status" && command !== "sample") {
-          if (working && browser && command === "open" && !args.length) {
+          if (working && browser && opensBrowser && !args.length) {
             socket.end(JSON.stringify({result: {url: displayUrl(browser.lesson.url())}}) + "\n");
             return;
           }
           if (working) throw new Error("A browser command is in progress. Use status to check it.");
           ownsLock = working = true;
         }
-        const firstOpen = !browser && command === "open";
+        const firstOpen = !browser && opensBrowser;
         if (firstOpen) browser = await createBrowser(() => server.close());
         if (!browser) throw new Error("Open the lesson browser first.");
         const {recorder, lesson, context, origin} = browser;
@@ -187,20 +189,25 @@ async function serve() {
         }
         let result;
         switch (command) {
-          case "open": {
+          case "open":
+          case "website": {
             const state = await current(recorder);
             const empty = ["about:blank", "chrome://newtab/", "chrome://new-tab-page/"].includes(lesson.url());
             if (args.length) await actOnPage(lesson, "go", args);
-            else if (empty && !state.recording && !state.busy) {
+            else if ((empty || command === "website") && !state.recording && !state.busy) {
               await actOnPage(lesson, "go", [origin + "/lesson"]);
             }
             if (!state.busy) await lesson.bringToFront();
             result = {title: await lesson.evaluate(() => document.title.slice(0, 240)), url: displayUrl(lesson.url())};
             break;
           }
-          case "status":
-            result = {...await current(recorder), url: displayUrl(lesson.url())};
+          case "status": {
+            const state = await current(recorder);
+            const url = lesson.url();
+            result = {...state, url: displayUrl(url),
+              canChooseWebsite: !working && !state.recording && !state.busy && isWebsite(url) && new URL(url).origin !== origin};
             break;
+          }
           case "sample": result = await sampleLesson(lesson, origin); break;
           case "start": {
             let state = await current(recorder);
@@ -394,7 +401,7 @@ async function main() {
   for (let attempt = 0; attempt < 50; attempt++) {
     try {
       const result = await request(command, args, key);
-      if (command === "open" || (command === "start" && result.recording)) {
+      if (command === "open" || command === "website" || (command === "start" && result.recording)) {
         try { await attachMonitor(key); }
         catch (error) { console.error("Course monitor: " + error.message); }
       }
@@ -406,7 +413,7 @@ async function main() {
         continue;
       }
       if (!["ENOENT", "ECONNREFUSED"].includes(error.code)) throw error;
-      if (command !== "open") throw new Error("The lesson browser is closed. Run open first.");
+      if (command !== "open" && command !== "website") throw new Error("The lesson browser is closed. Run open first.");
       if (!attempt) {
         const worker = spawn(process.execPath, [__filename, "__serve"], {
           detached: true, windowsHide: true, stdio: "ignore"

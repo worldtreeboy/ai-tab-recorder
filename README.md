@@ -4,6 +4,8 @@ Tell your assistant **“Start recording this tab”** and, when you're done, **
 
 **Double-click `Choose AI.cmd` to start.** Pick your assistant or press **M** to record manually. The launcher sets up the recorder on first use.
 
+**Want a Windows shortcut?** Double-click `Create shortcut.cmd` in the extracted folder. It creates `Lesson Recorder.lnk` beside the launcher. You can copy it to your desktop. The shortcut opens the same chooser so you can enter your own website.
+
 ## What you need
 
 | Requirement | Details |
@@ -17,7 +19,7 @@ Tell your assistant **“Start recording this tab”** and, when you're done, **
 ## Make your first recording
 
 1. On GitHub, select **Code → Download ZIP**, extract it, and double-click **`Choose AI.cmd`**. The first run installs the dependencies and can take a few minutes.
-2. Pick your assistant. In the dedicated Chrome tab, type a website address or paste a full link, such as a YouTube video or playlist. A bare domain or domain and path opens with HTTPS.
+2. Pick your assistant. In the dedicated Chrome tab, type a website address or paste a full link, such as a YouTube video or playlist. A bare domain or domain and path opens with HTTPS. If the recorder already has an idle website open, press **K** to keep it or **N** to enter a new address.
 3. Ask the assistant **“Start recording this tab.”** When Chrome prompts you, select the website tab, enable **Share tab audio**, and click **Share**. Wait for the recorder to confirm it is recording, then play the audio.
 4. Ask **“Stop recording and show me the text file.”** Keep the recorder open while it transcribes. Open the saved `.txt` file in Notepad or any text editor. The matching `.webm` file contains the audio.
 
