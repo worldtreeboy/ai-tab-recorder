@@ -1,0 +1,33 @@
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.codex/
+.claude/
+.opencode/
+.vscode/
+.idea/
+models/
+recordings/
+Downloads/
+Lesson browser/
+Course progress/
+*.webm
+*.wav
+*.mp3
+*.mp4
+*.srt
+*.txt
+!requirements.txt
+*.key
+*.pem
+*.log
+*.jsonl
+*.sqlite*
+*.lnk
+connection-*.json
+Thumbs.db
+.DS_Store

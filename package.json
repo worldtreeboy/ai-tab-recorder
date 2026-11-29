@@ -1,0 +1,13 @@
+{
+  "name": "ai-tab-recorder",
+  "license": "MIT",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Record browser tab audio and transcribe it locally with optional AI control.",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "playwright": "1.65.1"
+  }
+}

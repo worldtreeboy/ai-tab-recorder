@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Open a website · AI Tab Recorder</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #eaf0ed; color: #172a24; font: 1rem/1.5 "Inter", "Segoe UI", sans-serif; }
+  main { width: min(100%, 560px); padding: clamp(24px, 6vw, 48px); border-radius: 24px; background: #fcfdfa; }
+  h1 { font-size: clamp(1.7rem, 4vw, 2.3rem); line-height: 1.15; margin: 0; }
+  label { display: block; font-weight: 600; margin: 24px 0 6px; }
+  input, button { padding: 10px 14px; font: inherit; border-radius: 8px; }
+  input { width: 100%; border: 1px solid #74887e; }
+  button { margin-top: 12px; border: 0; background: #17664d; color: white; cursor: pointer; }
+</style>
+<main>
+  <h1>Open a website to record</h1>
+  <p>Enter the address of the lesson or website you want to open in this tab.</p>
+  <form id="website" autocomplete="off">
+    <label for="address">Website address</label>
+    <input id="address" type="text" inputmode="url" placeholder="example.org/lesson" required autofocus>
+    <button type="submit">Open website</button>
+  </form>
+</main>
+<script>
+  const address = document.getElementById("address");
+  address.addEventListener("input", () => address.setCustomValidity(""));
+  document.getElementById("website").addEventListener("submit", event => {
+    event.preventDefault();
+    try {
+      const input = address.value.trim();
+      if (!input || /[\\\s]/.test(input) || input.startsWith("//")) throw new Error();
+      const hasScheme = /^[a-z][a-z\d+.\-]*:/i.test(input);
+      const domainPort = /^(?:localhost|[a-z\d.-]+\.[a-z\d-]+):\d+(?:[/?#]|$)/i.test(input);
+      const url = new URL(hasScheme && !domainPort ? input : "https://" + input);
+      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) throw new Error();
+      location.replace(url.href);
+    } catch {
+      address.setCustomValidity("Enter a website such as example.org, or an HTTP or HTTPS address without embedded credentials.");
+      address.reportValidity();
+    }
+  });
+</script>
+</html>
